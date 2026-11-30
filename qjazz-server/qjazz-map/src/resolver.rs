@@ -162,6 +162,7 @@ impl Default for HeaderFilters {
         Self(vec![
             HeaderFilter::Prefix("x-qgis-".into()),
             HeaderFilter::Prefix("x-lizmap-".into()),
+            HeaderFilter::Prefix("accept-encoding".into()),
         ])
     }
 }

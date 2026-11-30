@@ -12,6 +12,7 @@ from qgis.PyQt.QtCore import QBuffer, QByteArray, QIODevice
 from qgis.server import QgsServerRequest, QgsServerResponse
 
 from . import messages as _m
+from .compression import CompressionConfig, Encoder, Encoding
 
 
 def _to_qgis_method(method: _m.HTTPMethod) -> QgsServerRequest.Method:
@@ -74,6 +75,8 @@ class Response(QgsServerResponse):
         cache_id: str = "",
         feedback: Optional[QgsFeedback] = None,
         header_prefix: Optional[str] = None,
+        content_encoding: Optional[Encoding] = None,
+        compression: Optional[CompressionConfig] = None,
     ):
         super().__init__()
         self._buffer = QBuffer()
@@ -91,6 +94,10 @@ class Response(QgsServerResponse):
         self._feedback = feedback
         self._header_prefix = header_prefix or ""
         self._target = target
+        # Encoding accepted by the client
+        self._content_encoding = content_encoding
+        self._compression = compression
+        self._encoder: Optional[Encoder] = None
 
     # Since 3.36
     def feedback(self) -> Optional[QgsFeedback]:
@@ -128,6 +135,46 @@ class Response(QgsServerResponse):
         )
         self._header_written = True
 
+    def _find_header(self, key: str) -> Optional[str]:
+        """Case insensitive header lookup
+
+        Return the actual header key
+        """
+        key = key.lower()
+        return next((k for k in self._headers if k.lower() == key), None)
+
+    def _setup_encoder(self, size: int) -> None:
+        """Set up compression before headers are written"""
+        if self._content_encoding is None or self._compression is None:
+            return
+        # No body
+        if self._status_code < 200 or self._status_code in (204, 304):
+            return
+        # Already encoded (i.e by a plugin)
+        if self._find_header("Content-Encoding"):
+            return
+        content_type = self._find_header("Content-Type")
+        if not self._compression.is_compressible(
+            self._headers[content_type] if content_type else None,
+        ):
+            return
+        # Small responses sent at once
+        if self._finish and size < self._compression.min_size:
+            return
+
+        self._encoder = Encoder(self._content_encoding, self._compression.level)
+
+        content_length = self._find_header("Content-Length")
+        if content_length:
+            del self._headers[content_length]
+        self._headers["Content-Encoding"] = self._content_encoding.value
+
+        vary = self._find_header("Vary")
+        if vary:
+            self._headers[vary] = f"{self._headers[vary]}, Accept-Encoding"
+        else:
+            self._headers["Vary"] = "Accept-Encoding"
+
     def flush(self) -> None:
         """Write the data to the queue
         and flush the socket
@@ -136,6 +183,16 @@ class Response(QgsServerResponse):
         """
         self._buffer.seek(0)
         bytes_avail = self._buffer.bytesAvailable()
+
+        # Note: QBytarray implement the Buffer protocol
+        data = memoryview(self._buffer.buffer())[:bytes_avail]  # type: ignore [arg-type]
+
+        if not self._header_written:
+            self._setup_encoder(bytes_avail)
+
+        if self._encoder:
+            data = memoryview(self._encoder.compress(data, finish=self._finish))
+            bytes_avail = len(data)
 
         if self._finish and bytes_avail and not self._header_written:
             # Make sure that we have Content-length set
@@ -147,8 +204,6 @@ class Response(QgsServerResponse):
 
         # Send data as chunks
         MAX_CHUNK_SIZE = self._chunk_size
-        # Note: QBytarray implement the Buffer protocol
-        data = memoryview(self._buffer.buffer())  # type: ignore [arg-type]
         chunks = (data[i : i + MAX_CHUNK_SIZE] for i in range(0, bytes_avail, MAX_CHUNK_SIZE))
         for chunk in chunks:
             logger.trace("Sending chunk of %s bytes", len(chunk))

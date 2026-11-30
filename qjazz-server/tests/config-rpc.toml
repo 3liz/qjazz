@@ -12,6 +12,9 @@ num_processes = 2
 process_start_timeout = 10
 tmpdir_root = "$location/__tmpdir__"
 
+[worker.qgis.compression]
+enabled = true
+
 [worker.qgis.plugins]
 paths = ['$location/plugins']
 install = [

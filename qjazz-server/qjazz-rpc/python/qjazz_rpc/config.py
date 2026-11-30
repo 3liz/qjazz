@@ -12,6 +12,8 @@ from qjazz_core.qgis import QgisNetworkConfig, QgisPluginConfig
 
 from qjazz_cache.config import ProjectsConfig
 
+from .compression import CompressionConfig
+
 
 def _validate_qgis_setting(value: str | bool | float) -> str:
     match value:
@@ -108,6 +110,10 @@ class QgisConfig(config.ConfigBase):
         default=1024 * 1024,
         title="Maximum chunk size",
         description="Set the maximum chunk size for streamed responses.",
+    )
+    compression: CompressionConfig = Field(
+        default=CompressionConfig(),
+        title="Response compression",
     )
     qgis_settings: Annotated[
         QgisSettingValues,

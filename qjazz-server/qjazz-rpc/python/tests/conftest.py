@@ -10,6 +10,7 @@ from qjazz_core import logger
 from qjazz_core.qgis import Server
 
 from qjazz_rpc.config import (
+    CompressionConfig,
     ProjectsConfig,
     QgisConfig,
     QgisPluginConfig,
@@ -97,10 +98,12 @@ def plugins_config(plugins: Path) -> QgisPluginConfig:
 # Qgis Config
 @pytest.fixture(scope="session")
 def qgis_config(projects: ProjectsConfig, plugins_config: QgisPluginConfig) -> QgisConfig:
+    
     return QgisConfig(
         projects=projects,
         plugins=plugins_config,
         use_default_server_handler=False,
+        compression=CompressionConfig(enabled=True),
     )
 
 

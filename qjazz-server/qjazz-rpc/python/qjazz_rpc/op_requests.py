@@ -18,6 +18,7 @@ from qgis.server import QgsServerRequest
 from qjazz_cache.prelude import CacheEntry, CacheManager, CheckoutStatus, ProjectMetadata
 
 from . import messages as _m
+from .compression import negotiate_from_headers
 from .config import QgisConfig
 from .delegate import ROOT_DELEGATE
 from .monitor import Monitor
@@ -263,6 +264,13 @@ def handle_generic_request(
     resp_hdrs: Optional[dict[str, str]] = None,
 ) -> tuple[Request, Response, Optional[QgsProject]]:
     """Handle generic Qgis request"""
+    # Response compression
+    content_encoding = (
+        negotiate_from_headers(headers)
+        if config.compression.enabled and method != QgsServerRequest.Method.HeadMethod
+        else None
+    )
+
     if entry:
         assert_precondition(co_status is not None)
         project = entry.project
@@ -283,6 +291,8 @@ def handle_generic_request(
             cache_id=cache_id,
             feedback=feedback,
             header_prefix=header_prefix,
+            content_encoding=content_encoding,
+            compression=config.compression,
         )
     else:
         project = None
@@ -292,6 +302,8 @@ def handle_generic_request(
             chunk_size=config.max_chunk_size,
             feedback=feedback,
             header_prefix=header_prefix,
+            content_encoding=content_encoding,
+            compression=config.compression,
         )
 
     # XXX QGIS does not complies to standard and handle X-Qgis-* headers

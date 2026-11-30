@@ -7,6 +7,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ## Unreleased
 
+* [qjazz-rpc] Support gzip compressed QGIS request response
+
+## 0.11.0
 
 * [qjazz-rpc] Configure the temp root directory for workers
 * [qjazz-rpc] Implement adaptative control of the number of workers
