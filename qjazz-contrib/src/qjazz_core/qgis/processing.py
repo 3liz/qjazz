@@ -30,6 +30,45 @@ class ProcessesConfig(BaseModel):
     styles: Optional[dict[str, dict[str, Path]]] = None
 
 
+#
+# Default styles for processing outputs
+#
+# Since QGIS 4.4, the default styles are handled by the
+# QgsProcessingDefaultStyleRegistry (C++) which replace
+# the python 'RenderingStyles' from the processing plugin.
+#
+
+
+def set_default_output_style(algorithm_id: str, output_name: str, qmlpath: Path | str):
+    """Set the default style for an algorithm output"""
+    reg = assert_not_none(QgsApplication.processingRegistry())
+    if hasattr(reg, "defaultStyleRegistry"):
+        styles = assert_not_none(reg.defaultStyleRegistry())
+        styles.setDefaultStyleForOutput(algorithm_id, output_name, str(qmlpath))
+    else:
+        # QGIS < 4.4
+        from processing.core.Processing import RenderingStyles
+
+        RenderingStyles.styles.setdefault(algorithm_id, {})[output_name] = str(qmlpath)
+
+
+def default_output_style(algorithm_id: str, output_name: str) -> Optional[str]:
+    """Return the default style (qml path) for an algorithm output
+
+    Return None if no style is defined
+    """
+    reg = assert_not_none(QgsApplication.processingRegistry())
+    if hasattr(reg, "defaultStyleRegistry"):
+        styles = assert_not_none(reg.defaultStyleRegistry())
+        style = styles.defaultStyleForOutput(algorithm_id, output_name)
+    else:
+        # QGIS < 4.4
+        from processing.core.Processing import RenderingStyles
+
+        style = RenderingStyles.getStyle(algorithm_id, output_name)
+    return style or None
+
+
 class ProcessesLoader:
     def __init__(self, providers: list[str]):
         self._discard: set[str] = set()
@@ -40,7 +79,7 @@ class ProcessesLoader:
         reg.providerAdded.connect(self._registerProvider)
 
         # Note: the 'model' and 'script' providers are registered when initializing
-        # QGIS processing; they are not published here (see the processing configuration)
+        # QGIS processing;
 
     def load_builtin_providers(self, extras: BuiltinProviderSet) -> Sequence[QgsProcessingProvider]:
         #
@@ -97,22 +136,17 @@ class ProcessesLoader:
 
         with path.open() as fp:
             conf = ProcessesConfig.model_validate(toml.loads(fp.read()))
-            self._discard.union(conf.discard)
+            self._discard.update(conf.discard)
 
         if conf.styles:
-            from processing.core.Processing import RenderingStyles
-
             # Load styles for processing output
-            styles: dict[str, dict[str, str]] = {}
             for alg, keys in conf.styles.items():
-                styles.setdefault(alg, {})
                 for key, qmlpath in keys.items():
                     qml = path.parent.joinpath(qmlpath)
                     if qml.exists():
-                        styles[alg][key] = str(qml)
+                        set_default_output_style(alg, key, qml)
                     else:
                         logger.warning("Style file not found:  %s", qml)
-            RenderingStyles.styles.update(styles)
 
     def init_processing(self, package: ModuleType) -> Any:
         """Initialize processing plugin"""

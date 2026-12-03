@@ -35,21 +35,36 @@ def _invoke(
     )
 
 
+# Custom parameter types used by some 'native' algorithms (QGIS 4)
+# that are not supported
+UNSUPPORTED_NATIVE_PARAMETER_TYPES = {
+    "interpolationpixelsize",
+    "interpolationdata",
+    "heatmappixelsize",
+    "reliefcolors",
+    "tileextentmaxzoomlist",
+}
+
+
 @pytest.mark.native
 def test_cli_describe_processes(plugins: QgisPluginService) -> None:
     """All processes are described and displayed
 
-    Optional: QGIS internal algorithms may use parameter types
-    which are not supported, depending on the QGIS version
-    (e.g. 'native:relief' or 'native:heatmapkerneldensityestimation'
-    with QGIS 4).
+    QGIS internal algorithms may use parameter types which are not
+    supported, depending on the QGIS version (e.g. 'native:relief' or
+    'native:heatmapkerneldensityestimation' with QGIS 4): these are skipped.
     """
     failures = []
     undescribed = []
     for alg in assert_not_none(QgsApplication.processingRegistry()).algorithms():
-        if assert_not_none(alg.provider()).id() == "qgis":
+        provider_id = assert_not_none(alg.provider()).id()
+        if provider_id == "qgis":
             # The 'qgis' provider (python processing plugin) is internal to QGIS
             # and not supported: some of its algorithms use custom parameter types
+            continue
+        if provider_id == "native" and any(
+            p.type() in UNSUPPORTED_NATIVE_PARAMETER_TYPES for p in alg.parameterDefinitions()
+        ):
             continue
         try:
             description = ProcessAlgorithm(alg).description()

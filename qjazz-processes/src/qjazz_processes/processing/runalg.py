@@ -13,6 +13,7 @@ from typing import (
 )
 
 from qjazz_core import logger
+from qjazz_core.qgis.processing import default_output_style
 
 # NOTE: QGIS _core.pyi missed QgsProcessingException
 from qgis.core import (  # type: ignore [attr-defined]
@@ -195,18 +196,17 @@ def set_output_layer_style(
     """
     # XXX processing is accesible only after qgis initialization
     from processing.core.Processing import ProcessingConfig as QgisProcessingConfig
-    from processing.core.Processing import RenderingStyles
 
     output_name = details.outputName
 
-    style = None
+    style: Path | str | None = None
     if output_name:
         # If a style with the same name as the output name exists
         # in workdir then use it
         style = workdir.joinpath(f"{output_name}.qml")
         if not style.is_file():
             # Fallback to defined rendering styles
-            style = RenderingStyles.getStyle(alg.id(), output_name)
+            style = default_output_style(alg.id(), output_name)
         logger.trace("Getting style for %s: %s <%s>", alg.id(), output_name, style)
 
     # Get defaults styles

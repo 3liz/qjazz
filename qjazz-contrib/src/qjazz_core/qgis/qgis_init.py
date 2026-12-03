@@ -192,8 +192,18 @@ def init_qgis_application(**kwargs):
 def init_qgis_processing() -> None:
     """Initialize processing"""
     from processing.core.Processing import Processing
+    from qgis.core import QgsApplication
 
     Processing.initialize()
+
+    # Since QGIS 4, the 'model' provider is a C++ provider (QgsProcessingModelProvider)
+    # registered by 'Processing.initialize()' only for the 'external' platform
+    reg = assert_not_none(QgsApplication.processingRegistry())
+    if reg.providerById("model") is None:
+        # NOTE: QgsProcessingModelProvider is missing from QGIS _core.pyi for QGIS < 4.4
+        from qgis.core import QgsProcessingModelProvider  # type: ignore [attr-defined]
+
+        reg.addProvider(QgsProcessingModelProvider(reg))
 
 
 def init_qgis_server(**kwargs) -> "QgsServer":
