@@ -319,6 +319,6 @@ def evict_project_from_cache(cm: CacheManager) -> bool:
     """
     evicted = evict_by_popularity(cm)
     if evicted:
-        logger.debug("Evicted '%s' from cache", evicted.md.uri)
+        logger.info("CACHE: Evicted '%s' from cache", evicted.md.uri)
 
     return bool(evicted)
