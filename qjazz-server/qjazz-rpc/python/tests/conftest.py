@@ -98,7 +98,7 @@ def plugins_config(plugins: Path) -> QgisPluginConfig:
 # Qgis Config
 @pytest.fixture(scope="session")
 def qgis_config(projects: ProjectsConfig, plugins_config: QgisPluginConfig) -> QgisConfig:
-    
+
     return QgisConfig(
         projects=projects,
         plugins=plugins_config,
