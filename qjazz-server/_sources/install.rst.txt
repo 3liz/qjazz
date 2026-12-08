@@ -51,7 +51,7 @@ Software Requirements
    * - OS
      - Linux
    * - Software 
-     - QGIS 3.34+ (3.40+ recommended)
+     - QGIS 3.40+
    * - Docker
      - 20.10+ with docker compose v2
    * - Python
@@ -213,6 +213,94 @@ scale the number of worker services while keeping the number of sub-processes re
 small. 
 
 Depending of the situation it may be better to choose one or another strategy.
+
+.. _scaling_control:
+
+Scaling control
+---------------
+
+Besides scaling the number of RPC services (see `Worker Pools`_), each RPC service
+can adjust its own number of QGIS processes according to the load.
+
+The number of processes is bounded by the ``worker.min_processes`` and ``worker.max_processes``
+options; ``worker.num_processes`` is the initial number of processes at startup and must lie
+between these bounds. Both bounds default to ``num_processes``: scaling is thus disabled
+by default and the pool has a fixed size.
+
+At regular interval, the service samples the activity of the pool and computes a smoothed
+*demand*, i.e the number of busy workers plus the number of requests waiting for a worker.
+The number of processes required is the demand divided by the target utilization:
+
+- **Scaling up**: processes are added when the required number of processes exceeds the
+  current number for two consecutive samples, or when the mean waiting time of requests
+  exceeds ``wait_time_threshold``. No process is added if the used system memory is above
+  ``memory_threshold``.
+- **Scaling down**: when the demand stays low for ``scale_down_cooldown`` seconds, one process
+  is removed. Processes are removed one at a time, at most once per cooldown period.
+  Idle processes are terminated immediately, busy ones are retired when they are recycled.
+
+The scaling behavior is configured in the ``[rpc.scaling]`` section:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 30 15 55
+
+   * - Option
+     - Default
+     - Description
+   * - ``interval``
+     - 3
+     - Interval in seconds between two samplings of the workers activity (minimum 1s).
+   * - ``target_utilization``
+     - 0.7
+     - Target fraction of busy workers, in ]0, 1].
+   * - ``scale_down_cooldown``
+     - 300
+     - Time in seconds the demand must stay low before removing a process.
+   * - ``wait_time_threshold``
+     - 500
+     - Mean waiting time in milliseconds above which a process is added regardless of
+       the utilization. Set to 0 to disable.
+   * - ``memory_threshold``
+     - 0.8
+     - Fraction of used system memory above which no process is added.
+
+Example:
+
+.. code-block:: toml
+
+    [worker]
+    num_processes = 2
+    min_processes = 1
+    max_processes = 6
+
+    [rpc.scaling]
+    target_utilization = 0.7
+    scale_down_cooldown = 120
+
+Or, with environment variables::
+
+    CONF_WORKER__NUM_PROCESSES=2
+    CONF_WORKER__MIN_PROCESSES=1
+    CONF_WORKER__MAX_PROCESSES=6
+    CONF_RPC__SCALING__SCALE_DOWN_COOLDOWN=120
+
+The process bounds may also be changed at runtime with the admin service, without
+restarting the service. This allows enabling or disabling scaling on a running service:
+
+.. code-block:: bash
+
+    qjazz-rpc-client config set '{"worker": {"min_processes": 1, "max_processes": 6}}'
+
+Setting ``num_processes`` at runtime sets the current number of processes, bounded by
+``min_processes`` and ``max_processes``.
+
+.. note::
+   | Since projects are not shared between processes, a newly started process has to
+     load the projects it serves: scaling up has a cost in memory and in latency for
+     the first requests. Pinned projects are restored when a process starts.
+   | Keep ``max_processes`` consistent with the memory available to the container,
+     and choose a ``scale_down_cooldown`` long enough to avoid oscillations.
 
 Fault Tolerance
 ---------------
