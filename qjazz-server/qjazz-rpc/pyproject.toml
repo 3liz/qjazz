@@ -20,7 +20,7 @@ classifiers = [
     "Topic :: Scientific/Engineering :: GIS",
 ]
 dependencies = [
-    "qjazz-contrib==0.11.1",
+    "qjazz-contrib==0.11.2",
     "aiohttp",
     "grpcio",
     "grpcio-tools",
