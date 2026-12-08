@@ -21,10 +21,10 @@ click-repl==0.4.1
 dnspython==2.9.2
 email-validator==2.4.0
 frozenlist==1.8.0
-grpcio==1.85.4
-grpcio-health-checking==1.85.4
-grpcio-tools==1.85.4
-idna==3.20
+grpcio==1.86.0
+grpcio-health-checking==1.86.0
+grpcio-tools==1.86.0
+idna==3.21
 jsondiff==2.2.1
 kombu==5.7.0
 minio==7.2.15
@@ -35,18 +35,17 @@ prompt-toolkit==3.0.53
 propcache==0.5.4
 protobuf==7.36.2
 pycparser==3.12 ; implementation_name != 'PyPy'
-pycryptodome==4.6.0
+pycryptodome==4.7.0
 pydantic==2.14.4
 pydantic-core==2.50.5
 pydantic-extra-types==2.11.1
-pydantic-settings==2.16.3
+pydantic-settings==2.16.4
 python-dateutil==2.9.0.post0
 python-dotenv==1.2.4
 pyyaml==6.0.4
 redis==8.2.0
 requests==2.34.2
 ruamel-yaml==0.19.1
-setuptools==84.2.1
 six==1.17.0
 typing-extensions==4.16.0
 typing-inspection==0.4.5
@@ -54,5 +53,5 @@ tzdata==2026.6 ; sys_platform == 'win32'
 tzlocal==5.4.5
 urllib3==2.8.0
 vine==5.1.0
-wcwidth==0.9.5
+wcwidth==0.9.6
 yarl==1.25.1

@@ -6,7 +6,6 @@ dev = [
     "coverage[toml]",
     "maturin<=2.0.0",
     "grpcio-tools",
-    "qgis-plugin-manager",
     "setuptools",      # Needed for building C extension
     "packaging>=24.2", # Needed by setuptools
     {include-group = "tests"},
