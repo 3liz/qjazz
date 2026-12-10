@@ -56,12 +56,6 @@ def handle_ows_request(
 
     log = Monitor(conn if msg.send_report else None)
 
-    logger.info(
-        "Seeking QGIS project\tMAP:%s\tREQ_ID:%s",
-        target,
-        msg.request_id or "none",
-    )
-
     entry, co_status = get_project(
         conn,
         cm,
@@ -170,11 +164,6 @@ def handle_api_request(
     log = Monitor(conn if msg.send_report else None)
 
     if target:
-        logger.info(
-            "Seeking QGIS project\tMAP:%s\tREQ_ID:%s",
-            target,
-            msg.request_id or "none",
-        )
         entry, co_status = get_project(
             conn,
             cm,
