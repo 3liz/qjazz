@@ -7,6 +7,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ## Unreleased
 
+## [0.11.2]
+
 * [qjazz-cache] Ensure unicity of the cache key
 * [qjazz-cache] Use ProtocolHandler computed etag for checking modified
   QGIS project file
