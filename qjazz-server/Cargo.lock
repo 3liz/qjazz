@@ -1991,7 +1991,7 @@ dependencies = [
 
 [[package]]
 name = "qjazz-map"
-version = "0.11.2"
+version = "0.11.3"
 dependencies = [
  "actix-cors",
  "actix-web",
@@ -2025,7 +2025,7 @@ dependencies = [
 
 [[package]]
 name = "qjazz-mon"
-version = "0.11.2"
+version = "0.11.3"
 dependencies = [
  "log",
  "rmp",
@@ -2038,7 +2038,7 @@ dependencies = [
 
 [[package]]
 name = "qjazz-pool"
-version = "0.11.2"
+version = "0.11.3"
 dependencies = [
  "bitflags",
  "env_logger",
@@ -2058,7 +2058,7 @@ dependencies = [
 
 [[package]]
 name = "qjazz-rpc"
-version = "0.11.2"
+version = "0.11.3"
 dependencies = [
  "anyhow",
  "clap",
