@@ -47,6 +47,7 @@ from typing import (
     Optional,
     Self,
     assert_never,
+    cast,
 )
 
 from qgis.core import QgsProject
@@ -311,9 +312,12 @@ class CacheManager:
         # We have the old metadata: get fresh one
         md = handler.project_metadata(md)
         # Delete old entry
-        self._delete_cache_entry(md)
+        old = self._delete_cache_entry(md)
         # Insert new entry
-        return self._new_cache_entry(md, handler)
+        entry = self._new_cache_entry(md, handler)
+        if old.pinned:
+            entry.pin()
+        return entry
 
     def _new_cache_entry(
         self,
@@ -355,16 +359,25 @@ class CacheManager:
 
         Yield updated cache entries
         """
-        for e in self._cache.values():
-            handler = self.get_protocol_handler(e.md.scheme)
-            try:
-                md = handler.project_metadata(e.md)
-                if md.last_modified > e.md.last_modified:
-                    yield self.update(md, CheckoutStatus.NEEDUPDATE, handler)
-                else:
-                    yield (e, CheckoutStatus.UNCHANGED)
-            except FileNotFoundError:
-                yield self.update(e.md, CheckoutStatus.REMOVED, handler)
+        def _cache_status() -> Iterator[tuple[ProjectMetadata|CacheEntry, CheckoutStatus, ProtocolHandler]]:
+            # Collect status
+            for e in self._cache.values():
+                handler = self.get_protocol_handler(e.md.scheme)
+                try:
+                    md = handler.project_metadata(e.md)
+                    if md.last_modified > e.md.last_modified:
+                        yield (md, CheckoutStatus.NEEDUPDATE, handler)
+                    else:
+                        yield (e, CheckoutStatus.UNCHANGED, handler)
+                except FileNotFoundError:
+                    yield (e.md, CheckoutStatus.REMOVED, handler)
+
+        for (md, status, handler) in list(_cache_status()):
+            if status != CheckoutStatus.UNCHANGED:
+                yield self.update(md, status, handler)
+            else:
+                yield (cast("CacheEntry", md), status)
+
 
     def clear(self) -> None:
         """Clear all projects"""

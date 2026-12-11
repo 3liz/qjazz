@@ -165,3 +165,131 @@ def test_invalid_path(config: ProjectsConfig):
     with pytest.raises(ResourceNotAllowed):
         url = cm.resolve_path("/i_do_not_exists")
         print("\n::test_resource_stream::url", url)
+
+
+@pytest.fixture
+def projects_dir(data: Path, tmp_path: Path) -> Path:
+    """Writable copy of the 'france_parts' projects"""
+    path = tmp_path.joinpath("france")
+    shutil.copytree(data.joinpath("france_parts"), path)
+    return path
+
+
+@pytest.fixture
+def local_cm(projects_dir: Path) -> CacheManager:
+    """Cache manager working on a writable copy of projects"""
+    conf = ProjectsConfig(
+        trust_layer_metadata=True,
+        search_paths={"/france": f"{projects_dir}/"},
+    )
+    CacheManager.initialize_handlers(conf)
+    return CacheManager(conf)
+
+
+def _load(cm: CacheManager, path: str) -> CacheEntry:
+    md, status = cm.checkout(cm.resolve_path(path))
+    assert status == CheckoutStatus.NEW
+    entry, _ = cm.update(md, status)  # type: ignore [arg-type]
+    return entry
+
+
+def _touch(path: Path, delta: float) -> float:
+    """Shift the modification time of a file"""
+    mtime = path.stat().st_mtime + delta
+    os.utime(path, (mtime, mtime))
+    return mtime
+
+
+def test_update_cache_with_removed_project(local_cm: CacheManager, projects_dir: Path):
+    """Issue 1: update_cache() must not fail when a project has been removed"""
+    shutil.copy(
+        projects_dir.joinpath("france_parts.qgs"),
+        projects_dir.joinpath("france_parts_copy.qgs"),
+    )
+
+    _load(local_cm, "/france/france_parts.qgs")
+    _load(local_cm, "/france/france_parts_copy.qgs")
+    assert len(local_cm) == 2
+
+    projects_dir.joinpath("france_parts_copy.qgs").unlink()
+
+    statuses = {e.md.name: status for e, status in local_cm.update_cache()}
+    assert statuses == {
+        "france_parts": CheckoutStatus.UNCHANGED,
+        "france_parts_copy": CheckoutStatus.REMOVED,
+    }
+    assert len(local_cm) == 1
+
+
+def test_failed_reload_keeps_cached_project(local_cm: CacheManager, projects_dir: Path):
+    """Issue 2: a failed reload must not drop the project from the cache"""
+    entry = _load(local_cm, "/france/france_parts.qgs")
+    entry.pin()
+
+    # Simulate a project being written
+    path = projects_dir.joinpath("france_parts.qgs")
+    path.write_text("<!DOCTYPE qgis><qgis")
+    _touch(path, 10)
+
+    url = local_cm.resolve_path("/france/france_parts.qgs")
+    e, status = local_cm.checkout(url)
+    assert status == CheckoutStatus.NEEDUPDATE
+
+    with pytest.raises(CacheManager.UnreadableResource):
+        local_cm.update(e, status)  # type: ignore [arg-type]
+
+    # The previous version of the project is still available
+    assert len(local_cm) == 1
+    e, status = local_cm.checkout(url)
+    assert status == CheckoutStatus.NEEDUPDATE
+    assert e is entry
+    assert e.pinned
+
+
+@pytest.mark.parametrize("caller", ["entry", "metadata", "update_cache"])
+def test_reload_keeps_pinned_flag(local_cm: CacheManager, projects_dir: Path, caller: str):
+    """Issue 3: reloading a pinned project must keep it pinned,
+    whatever the way update() is called
+    """
+    entry = _load(local_cm, "/france/france_parts.qgs")
+    entry.pin()
+
+    _touch(projects_dir.joinpath("france_parts.qgs"), 10)
+
+    url = local_cm.resolve_path("/france/france_parts.qgs")
+    e, status = local_cm.checkout(url)
+    assert status == CheckoutStatus.NEEDUPDATE
+    assert isinstance(e, CacheEntry)
+
+    match caller:
+        case "entry":
+            e, status = local_cm.update(e, status)
+        case "metadata":
+            # As done in qjazz_rpc.op_requests
+            e, status = local_cm.update(e.md, status)
+        case "update_cache":
+            [(e, status)] = list(local_cm.update_cache())
+
+    assert status == CheckoutStatus.UPDATED
+    assert e is not entry
+    assert e.pinned
+
+
+def test_older_project_needs_update(local_cm: CacheManager, projects_dir: Path):
+    """Issue 4: a project replaced by an older version must be reloaded"""
+    entry = _load(local_cm, "/france/france_parts.qgs")
+
+    # Restore an older version of the project
+    path = projects_dir.joinpath("france_parts.qgs")
+    mtime = _touch(path, -3600)
+
+    url = local_cm.resolve_path("/france/france_parts.qgs")
+    _, status = local_cm.checkout(url)
+    assert status == CheckoutStatus.NEEDUPDATE
+
+    _, status = local_cm.checkout_entry(entry)
+    assert status == CheckoutStatus.NEEDUPDATE
+
+    [(e, status)] = list(local_cm.update_cache())
+    assert status == CheckoutStatus.UPDATED
+    assert e.md.last_modified == mtime
