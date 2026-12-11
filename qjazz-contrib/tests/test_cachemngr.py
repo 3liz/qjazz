@@ -1,4 +1,6 @@
 import contextlib
+import os
+import shutil
 
 from pathlib import Path
 
@@ -75,6 +77,46 @@ def test_checkout_project(config: ProjectsConfig):
     assert isinstance(entry, CacheEntry)
 
     md, status = cm.checkout(url)
+    assert status == CheckoutStatus.UNCHANGED
+
+
+def test_update_outdated_project(data: Path, tmp_path: Path):
+    """Regression test: updating an outdated project must store
+    the last modification time of the reloaded project; otherwise
+    the project is reloaded on every subsequent checkout.
+    """
+    shutil.copytree(data.joinpath("france_parts"), tmp_path.joinpath("france"))
+
+    conf = ProjectsConfig(
+        trust_layer_metadata=True,
+        search_paths={"/france": f"{tmp_path}/france/"},
+    )
+    CacheManager.initialize_handlers(conf)
+    cm = CacheManager(conf)
+
+    url = cm.resolve_path("/france/france_parts.qgs")
+
+    md, status = cm.checkout(url)
+    assert isinstance(md, ProjectMetadata)
+    assert status == CheckoutStatus.NEW
+    cm.update(md, status)
+
+    # Simulate a project publication
+    path = tmp_path.joinpath("france", "france_parts.qgs")
+    mtime = path.stat().st_mtime + 10
+    os.utime(path, (mtime, mtime))
+
+    entry, status = cm.checkout(url)
+    assert status == CheckoutStatus.NEEDUPDATE
+    assert isinstance(entry, CacheEntry)
+
+    # Update as done when serving requests
+    entry, status = cm.update(entry.md, status)
+    assert status == CheckoutStatus.UPDATED
+    assert entry.md.last_modified == mtime
+
+    # The project must not be considered outdated anymore
+    _, status = cm.checkout(url)
     assert status == CheckoutStatus.UNCHANGED
 
 

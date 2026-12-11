@@ -288,9 +288,7 @@ class CacheManager:
             case CheckoutStatus.NEEDUPDATE:
                 logger.debug("CACHE UPDATE: Updating entry '%s'", md.uri)
                 handler = handler or self.get_protocol_handler(md.scheme)
-                self._delete_cache_entry(md)
-                # Insert new entry
-                entry = self._new_cache_entry(md, handler)
+                entry = self._update_cache_entry(md, handler)
                 self._cache[md.uri] = entry
                 return entry, CheckoutStatus.UPDATED
             case CheckoutStatus.UNCHANGED | CheckoutStatus.UPDATED:
@@ -303,6 +301,19 @@ class CacheManager:
                 raise ValueError(f"Invalid CheckoutStatus value for update(): {status}")
             case _ as unreachable:
                 assert_never(unreachable)
+
+    def _update_cache_entry(
+        self,
+        md: ProjectMetadata,
+        handler: ProtocolHandler,
+    ) -> CacheEntry:
+        """Update cache entry"""
+        # We have the old metadata: get fresh one
+        md = handler.project_metadata(md)
+        # Delete old entry
+        self._delete_cache_entry(md)
+        # Insert new entry
+        return self._new_cache_entry(md, handler)
 
     def _new_cache_entry(
         self,
