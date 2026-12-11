@@ -212,7 +212,7 @@ class Catalog:
         else:
             md, status = cm.checkout(urlsplit(item.md.uri))
             match md, status:
-                case (_, CheckoutStatus.REMOVED, CheckoutStatus.NOTFOUND):
+                case (_, CheckoutStatus.REMOVED | CheckoutStatus.NOTFOUND):
                     del self._catalog[ident]
                     return None
                 case (ProjectMetadata(), _):

@@ -7,6 +7,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ## Unreleased
 
+* [qjazz-cache] Use ProtocolHandler computed etag for checking modified
+  QGIS project file
+* [qjazz-rpc] Return 503 on UnreadableResource error
+* [qjazz-cache] Fix: keep pinned state when updating
+
+## [0.11.1]
+
+* Fix supports for QGIS 4.4
 * [qjazz-rpc] Support gzip compressed QGIS request response
 
 ## 0.11.0
