@@ -5,6 +5,7 @@ import pytest
 
 from qjazz_cache import errors
 from qjazz_cache.prelude import CacheManager, ProjectsConfig
+from qjazz_cache.routes import validate_url
 
 if TYPE_CHECKING:
     from qjazz_cache.routes import StaticRoute
@@ -49,3 +50,22 @@ def test_storage_geopackage(config: ProjectsConfig):
     with pytest.raises(errors.InvalidCacheRootUrl):
         handler = CacheManager.get_protocol_handler("geopackage")
         handler.validate_rooturl(cast("StaticRoute", conf.search_paths._routes["/mygpkg"])._url, config)
+
+
+def test_storage_postgres_resolve_uri(config: ProjectsConfig):
+    """resolve_uri() must be idempotent with the project uri (i.e the cache key)"""
+    cm = CacheManager(config)
+
+    handler = cm.get_protocol_handler("postgresql")
+    uri = handler.resolve_uri(cm.resolve_path("/database/project"))
+    assert handler.resolve_uri(validate_url(uri)) == uri
+
+
+def test_storage_geopackage_resolve_uri():
+    """resolve_uri() must be idempotent with the project uri (i.e the cache key)"""
+    from qjazz_cache.handlers.geopackage import GeoPackageHandler
+
+    handler = GeoPackageHandler()
+    uri = handler.resolve_uri(urlsplit("geopackage:/data/projects.gpkg?projectName=project"))
+    assert uri == "geopackage:/data/projects.gpkg?projectName=project"
+    assert handler.resolve_uri(validate_url(uri)) == uri

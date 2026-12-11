@@ -8,7 +8,14 @@ from qgis.core import QgsProject
 
 from qjazz_core import componentmanager, logger
 
-from ..common import ProjectLoader, ProjectMetadata, ProtocolHandler, Url
+from ..common import (
+    PROJECT_SUFFIXES,
+    ProjectLoader,
+    ProjectMetadata,
+    ProtocolHandler,
+    Url,
+    strip_project_suffix,
+)
 from ..errors import InvalidCacheRootUrl, ResourceNotAllowed
 from ..loader import ProjectLoaderConfig
 from ..resources import (
@@ -17,8 +24,8 @@ from ..resources import (
 )
 from ..storages.file import FileStorageHandler
 
-# Allowed files suffix for projects
-PROJECT_SFX = (".qgs", ".qgz")
+# Allowed files suffix for projects, by order of precedence
+PROJECT_SFX = PROJECT_SUFFIXES
 
 
 def file_metadata(path: Path) -> ProjectMetadata:
@@ -44,19 +51,21 @@ class FileProtocolHandler(ProtocolHandler):
         self._storage = FileStorageHandler()
 
     def _check_filepath(self, path: Path) -> Path:
-        """Validate Qgis project file path, add ncis"""
+        """Resolve the project file from the project name
+
+        The given suffix is ignored: the first existing
+        project file with a project suffix is returned.
+        """
         if not path.is_absolute():
             raise ResourceNotAllowed(f"file path must be absolute not {path}")
 
-        exists = False
-        if path.suffix not in PROJECT_SFX:
-            for sfx in PROJECT_SFX:
-                path = path.with_suffix(sfx)
-                exists = path.is_file()
-                if exists:
-                    break
+        name = strip_project_suffix(str(path))
+        for sfx in PROJECT_SFX:
+            path = Path(f"{name}{sfx}")
+            if path.is_file():
+                return path
 
-        return path
+        raise FileNotFoundError(name)
 
     def validate_rooturl(self, rooturl: Url, config: ProjectLoaderConfig, is_dynamic: bool = False):
         """Validate the rooturl format
@@ -67,18 +76,21 @@ class FileProtocolHandler(ProtocolHandler):
 
     def resolve_uri(self, uri: Url) -> str:
         """Override"""
-        return self._storage.resolve_uri(uri)
+        return strip_project_suffix(self._storage.resolve_uri(uri))
 
     def public_path(self, url: str | Url, location: str, rooturl: Url) -> str:
         """Override"""
         return self._storage.public_path(url, location, rooturl)
 
     def project_metadata(self, url: Url | ProjectMetadata) -> ProjectMetadata:
-        """Override"""
-        path = Path(url.uri) if isinstance(url, ProjectMetadata) else self._check_filepath(Path(url.path))
-        if not path.exists():
-            raise FileNotFoundError(str(path))
-        return file_metadata(path)
+        """Override
+
+        The project is always resolved from its name, even from
+        metadata: the project file may have been replaced by one
+        with another suffix.
+        """
+        path = Path(url.uri) if isinstance(url, ProjectMetadata) else Path(url.path)
+        return file_metadata(self._check_filepath(path))
 
     def load_project(self, md: ProjectMetadata, load_project_from_uri: ProjectLoader) -> QgsProject:
         """Override"""

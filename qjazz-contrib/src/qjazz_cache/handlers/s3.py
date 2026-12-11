@@ -47,6 +47,7 @@ from ..common import (
     ProjectMetadata,
     ProtocolHandler,
     Url,
+    strip_project_suffix,
 )
 from ..errors import InvalidCacheRootUrl
 from ..loader import ProjectLoaderConfig
@@ -181,14 +182,11 @@ class S3ProtocolHandler(ProtocolHandler):
             )
 
     def resolve_uri(self, url: Url) -> str:
-        """Sanitize uri for using as catalog key entry
+        """Override
 
-        The returned uri must ensure unicity of the
-        resource location
-
-        Must be idempotent
+        The project suffix is ignored
         """
-        return self._storage.resolve_uri(url)
+        return self._storage.resolve_uri(url._replace(path=strip_project_suffix(url.path)))
 
     def public_path(self, uri: str | Url, location: str, rooturl: Url) -> str:
         """Given a search path and an uri corressponding to
@@ -213,9 +211,11 @@ class S3ProtocolHandler(ProtocolHandler):
         assert_precondition(bucket_name is not None)
         bucket_name = cast("str", bucket_name)
 
+        # The given suffix is ignored: only .qgz projects
+        # are supported
+        object_name = f"{strip_project_suffix(object_name)}{PROJECT_SFX}"
+
         try:
-            if not object_name.endswith(PROJECT_SFX):
-                object_name = f"{object_name}{PROJECT_SFX}"
             stat = self._client.stat_object(bucket_name, object_name)
         except S3Error as err:
             match err.code:
@@ -233,7 +233,7 @@ class S3ProtocolHandler(ProtocolHandler):
 
         return ProjectMetadata(
             uri=url._replace(path=object_name).geturl(),
-            name=PurePosixPath(url.path).stem,
+            name=PurePosixPath(object_name).stem,
             scheme=url.scheme,
             storage="s3",
             last_modified=int(last_modified.timestamp()),

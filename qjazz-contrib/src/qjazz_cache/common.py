@@ -17,6 +17,17 @@ from .loader import ProjectLoaderConfig, load_project_from_uri
 
 Url = urllib.parse.SplitResult
 
+# Project files suffixes
+PROJECT_SUFFIXES = (".qgs", ".qgz")
+
+
+def strip_project_suffix(path: str) -> str:
+    """Remove the project suffix, if any"""
+    for sfx in PROJECT_SUFFIXES:
+        if path.endswith(sfx):
+            return path.removesuffix(sfx)
+    return path
+
 
 @dataclass(frozen=True)
 class ProjectMetadata:
@@ -53,10 +64,14 @@ class ProtocolHandler(Protocol):
     def resolve_uri(self, url: Url) -> str:
         """Sanitize uri for using as catalog key entry
 
-        The returned uri must ensure unicity of the
-        resource location
+        The url designates a project by an abstract name
+        (i.e project suffixes are a convenience). The returned
+        uri must ensure unicity of the project and is used as the
+        cache key.
 
-        Must be idempotent
+        It must not depend on the existence of the resource, and
+        must be idempotent with the uri of the project's metadata, i.e:
+        `resolve_uri(validate_url(project_metadata(url).uri)) == resolve_uri(url)`
         """
 
     @abstractmethod

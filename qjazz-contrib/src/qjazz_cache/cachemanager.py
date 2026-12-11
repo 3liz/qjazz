@@ -226,9 +226,11 @@ class CacheManager:
         """
         retval: tuple[Optional[ProjectMetadata | CacheEntry], CheckoutStatus]
         handler = self.get_protocol_handler(url.scheme)
+        # The cache key does not depend on the existence of the project
+        key = handler.resolve_uri(url)
         try:
             md = handler.project_metadata(url)
-            e = self._cache.get(md.uri)
+            e = self._cache.get(key)
             if e:
                 if md.has_changed(e.md):
                     retval = (e, CheckoutStatus.NEEDUPDATE)
@@ -236,9 +238,8 @@ class CacheManager:
                     retval = (e, CheckoutStatus.UNCHANGED)
             else:
                 retval = (md, CheckoutStatus.NEW)
-        except FileNotFoundError as err:
-            # The argument is the resolved uri
-            e = self._cache.get(err.args[0])
+        except FileNotFoundError:
+            e = self._cache.get(key)
             retval = (e, CheckoutStatus.REMOVED) if e else (None, CheckoutStatus.NOTFOUND)
 
         return retval
@@ -284,16 +285,16 @@ class CacheManager:
                 logger.debug("CACHE UPDATE: Adding new entry '%s'", md.uri)
                 handler = handler or self.get_protocol_handler(md.scheme)
                 entry = self._new_cache_entry(md, handler)
-                self._cache[md.uri] = entry
+                self._cache[self._cache_key(md, handler)] = entry
                 return entry, status
             case CheckoutStatus.NEEDUPDATE:
                 logger.debug("CACHE UPDATE: Updating entry '%s'", md.uri)
                 handler = handler or self.get_protocol_handler(md.scheme)
                 entry = self._update_cache_entry(md, handler)
-                self._cache[md.uri] = entry
+                self._cache[self._cache_key(md, handler)] = entry
                 return entry, CheckoutStatus.UPDATED
             case CheckoutStatus.UNCHANGED | CheckoutStatus.UPDATED:
-                return self._cache[md.uri], status
+                return self._cache[self._cache_key(md)], status
             case CheckoutStatus.REMOVED:
                 logger.debug("CACHE UPDATE: Removing entry '%s'", md.uri)
                 entry = self._delete_cache_entry(md)
@@ -404,9 +405,18 @@ class CacheManager:
         """
         return len(self._cache)
 
+    def _cache_key(self, md: ProjectMetadata, handler: Optional[ProtocolHandler] = None) -> str:
+        """Return the cache key for the project metadata
+
+        This is the same key as `handler.resolve_uri(url)` for the
+        url the metadata has been retrieved from.
+        """
+        handler = handler or self.get_protocol_handler(md.scheme)
+        return handler.resolve_uri(validate_url(md.uri))
+
     def _delete_cache_entry(self, md: ProjectMetadata) -> CacheEntry:
         """Update the server cache"""
-        entry = self._cache.pop(md.uri)
+        entry = self._cache.pop(self._cache_key(md))
         if self._server:
             # Update server cache
             path = entry.project.fileName()

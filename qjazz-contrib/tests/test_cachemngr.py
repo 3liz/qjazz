@@ -1,6 +1,7 @@
 import contextlib
 import os
 import shutil
+import zipfile
 
 from pathlib import Path
 
@@ -15,7 +16,7 @@ from qjazz_cache.prelude import (
     ProjectsConfig,
     ResourceStore,
 )
-from qjazz_cache.routes import DynamicRoute, StaticRoute
+from qjazz_cache.routes import DynamicRoute, StaticRoute, validate_url
 from qjazz_core import logger
 
 
@@ -336,3 +337,91 @@ def test_project_written_in_place_needs_update(local_cm: CacheManager, projects_
     url = local_cm.resolve_path("/france/france_parts.qgs")
     _, status = local_cm.checkout(url)
     assert status == CheckoutStatus.NEEDUPDATE
+
+
+TARGETS = ("/france/france_parts", "/france/france_parts.qgs", "/france/france_parts.qgz")
+
+
+def test_project_name_resolution(local_cm: CacheManager):
+    """Issue 5: the project suffix is ignored; all forms of the
+    target share the same cache key and the same entry
+    """
+    handler = local_cm.get_protocol_handler("file")
+
+    keys = {handler.resolve_uri(local_cm.resolve_path(t)) for t in TARGETS}
+    assert len(keys) == 1
+
+    entry = _load(local_cm, TARGETS[0])
+    assert entry.md.uri.endswith("france_parts.qgs")
+
+    # resolve_uri() is idempotent with the metadata uri
+    assert handler.resolve_uri(validate_url(entry.md.uri)) in keys
+
+    for target in TARGETS:
+        e, status = local_cm.checkout(local_cm.resolve_path(target))
+        assert status == CheckoutStatus.UNCHANGED
+        assert e is entry
+
+    assert len(local_cm) == 1
+
+
+@pytest.mark.parametrize("loaded_as", TARGETS)
+@pytest.mark.parametrize("requested_as", TARGETS)
+def test_removed_project(
+    local_cm: CacheManager,
+    projects_dir: Path,
+    loaded_as: str,
+    requested_as: str,
+):
+    """Issue 5: a removed project must be detected whatever
+    the form of the target used for loading and requesting it
+    """
+    entry = _load(local_cm, loaded_as)
+
+    projects_dir.joinpath("france_parts.qgs").unlink()
+
+    e, status = local_cm.checkout(local_cm.resolve_path(requested_as))
+    assert status == CheckoutStatus.REMOVED
+    assert e is entry
+
+    local_cm.update(e, status)  # type: ignore [arg-type]
+    assert len(local_cm) == 0
+
+
+def _replace_qgs_by_qgz(projects_dir: Path):
+    """Replace the .qgs project by a .qgz project"""
+    qgs = projects_dir.joinpath("france_parts.qgs")
+    with zipfile.ZipFile(projects_dir.joinpath("france_parts.qgz"), "w") as z:
+        z.write(qgs, qgs.name)
+    qgs.unlink()
+
+
+@pytest.mark.parametrize("caller", ["checkout", "update_cache"])
+def test_project_replaced_by_qgz(local_cm: CacheManager, projects_dir: Path, caller: str):
+    """A cached .qgs project replaced by a .qgz project must be reloaded
+    from the .qgz file and keep its pinned state
+    """
+    entry = _load(local_cm, "/france/france_parts")
+    assert entry.md.uri.endswith(".qgs")
+    entry.pin()
+
+    _replace_qgs_by_qgz(projects_dir)
+
+    url = local_cm.resolve_path("/france/france_parts")
+
+    match caller:
+        case "checkout":
+            e, status = local_cm.checkout(url)
+            assert status == CheckoutStatus.NEEDUPDATE
+            e, status = local_cm.update(e, status)  # type: ignore [arg-type]
+        case "update_cache":
+            [(e, status)] = list(local_cm.update_cache())
+
+    assert status == CheckoutStatus.UPDATED
+    assert e.md.uri.endswith(".qgz")
+    assert e.pinned
+    assert len(local_cm) == 1
+
+    e2, status = local_cm.checkout(url)
+    assert status == CheckoutStatus.UNCHANGED
+    assert e2 is e
