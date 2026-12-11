@@ -388,12 +388,20 @@ def request_project_from_cache(
                 _m.send_reply(conn, f"Resource not found: {target}", 404)
             case _ as unreachable:
                 assert_never(unreachable)
+    # Note: on error, 'entry' must be reset since it may hold
+    # an entry that has been removed from the cache.
     except CacheManager.ResourceNotAllowed as err:
         _m.send_reply(conn, str(err), 403)
-        co_status = Co.NOTFOUND
+        co_status, entry = Co.NOTFOUND, None
     except CacheManager.StrictCheckingFailure as err:
         logger.critical("Strict checking error: %s", err)
         _m.send_reply(conn, str(err), 500)
-        co_status = Co.NOTFOUND
+        co_status, entry = Co.NOTFOUND, None
+    except CacheManager.UnreadableResource as err:
+        # The project may be in the process of being written:
+        # let the client retry later
+        logger.error("Unreadable project: %s", err)
+        _m.send_reply(conn, f"Project not available: {target}", 503)
+        co_status, entry = Co.NOTFOUND, None
 
     return co_status, entry

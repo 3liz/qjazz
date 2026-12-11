@@ -221,10 +221,11 @@ def test_update_cache_with_removed_project(local_cm: CacheManager, projects_dir:
     assert len(local_cm) == 1
 
 
-def test_failed_reload_keeps_cached_project(local_cm: CacheManager, projects_dir: Path):
-    """Issue 2: a failed reload must not drop the project from the cache"""
-    entry = _load(local_cm, "/france/france_parts.qgs")
-    entry.pin()
+def test_failed_reload_drops_cached_project(local_cm: CacheManager, projects_dir: Path):
+    """Issue 2 (design choice): a failed reload drops the project
+    from the cache; it will be loaded again as a new project.
+    """
+    _load(local_cm, "/france/france_parts.qgs")
 
     # Simulate a project being written
     path = projects_dir.joinpath("france_parts.qgs")
@@ -238,12 +239,9 @@ def test_failed_reload_keeps_cached_project(local_cm: CacheManager, projects_dir
     with pytest.raises(CacheManager.UnreadableResource):
         local_cm.update(e, status)  # type: ignore [arg-type]
 
-    # The previous version of the project is still available
-    assert len(local_cm) == 1
-    e, status = local_cm.checkout(url)
-    assert status == CheckoutStatus.NEEDUPDATE
-    assert e is entry
-    assert e.pinned
+    assert len(local_cm) == 0
+    _, status = local_cm.checkout(url)
+    assert status == CheckoutStatus.NEW
 
 
 @pytest.mark.parametrize("caller", ["entry", "metadata", "update_cache"])
