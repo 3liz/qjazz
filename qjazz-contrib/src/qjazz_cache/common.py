@@ -24,7 +24,16 @@ class ProjectMetadata:
     name: str
     scheme: str
     storage: Optional[str]
+    # Informative only: use `etag` for checking changes
     last_modified: float
+    # Opaque identifier of the project's version, computed
+    # by the protocol handler from what is relevant for
+    # detecting a modified resource.
+    etag: str
+
+    def has_changed(self, other: "ProjectMetadata") -> bool:
+        """Return True if the project has changed compared to `other`"""
+        return self.etag != other.etag
 
 
 class ProjectLoader(Protocol):

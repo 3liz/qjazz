@@ -40,7 +40,7 @@ from pydantic import DirectoryPath
 from qgis.core import QgsPathResolver, QgsProject
 
 from qjazz_core import logger
-from qjazz_core.condition import assert_precondition
+from qjazz_core.condition import assert_not_none, assert_precondition
 
 from ..common import (
     ProjectLoader,
@@ -237,6 +237,7 @@ class S3ProtocolHandler(ProtocolHandler):
             scheme=url.scheme,
             storage="s3",
             last_modified=int(last_modified.timestamp()),
+            etag=assert_not_none(stat.etag),
         )
 
     def check_loader_config(self, config: ProjectLoaderConfig):
@@ -321,6 +322,7 @@ class S3ProtocolHandler(ProtocolHandler):
                     scheme=uri.scheme,
                     storage="s3",
                     last_modified=int(last_modified.timestamp()),
+                    etag=assert_not_none(obj.etag),
                 )
 
 

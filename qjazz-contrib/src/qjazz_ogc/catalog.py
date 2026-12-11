@@ -126,7 +126,7 @@ class Catalog:
             item = catalog.get(public_path)
 
             # Check for update
-            if not item or md.last_modified > item.md.last_modified:
+            if not item or md.has_changed(item.md):
                 try:
                     item = new_catalog_item(
                         md,
@@ -222,7 +222,7 @@ class Catalog:
                 case unreachable:
                     assert_unreachable(unreachable)
 
-            if md.last_modified <= item.md.last_modified:
+            if not md.has_changed(item.md):
                 return item
 
             location = item.location

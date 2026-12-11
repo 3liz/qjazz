@@ -291,3 +291,48 @@ def test_older_project_needs_update(local_cm: CacheManager, projects_dir: Path):
     [(e, status)] = list(local_cm.update_cache())
     assert status == CheckoutStatus.UPDATED
     assert e.md.last_modified == mtime
+
+
+def test_replaced_project_needs_update(local_cm: CacheManager, projects_dir: Path):
+    """Issue 4: a project atomically replaced (rename) by a file with
+    the same modification time must be reloaded
+    """
+    entry = _load(local_cm, "/france/france_parts.qgs")
+
+    # Publish with a temporary file and preserved times (i.e `cp -p` + `mv`)
+    path = projects_dir.joinpath("france_parts.qgs")
+    tmp = projects_dir.joinpath("france_parts.qgs.tmp")
+    shutil.copy2(path, tmp)
+    tmp.replace(path)
+
+    assert path.stat().st_mtime == entry.md.last_modified
+
+    url = local_cm.resolve_path("/france/france_parts.qgs")
+    _, status = local_cm.checkout(url)
+    assert status == CheckoutStatus.NEEDUPDATE
+
+    e, status = local_cm.update(entry, status)
+    assert status == CheckoutStatus.UPDATED
+    assert e.md.etag != entry.md.etag
+
+    _, status = local_cm.checkout(url)
+    assert status == CheckoutStatus.UNCHANGED
+
+
+def test_project_written_in_place_needs_update(local_cm: CacheManager, projects_dir: Path):
+    """A project modified in place with a preserved modification time
+    must be reloaded
+    """
+    entry = _load(local_cm, "/france/france_parts.qgs")
+
+    path = projects_dir.joinpath("france_parts.qgs")
+    st = path.stat()
+    with path.open("a") as f:
+        f.write("\n")
+    os.utime(path, ns=(st.st_atime_ns, st.st_mtime_ns))
+
+    assert path.stat().st_mtime == entry.md.last_modified
+
+    url = local_cm.resolve_path("/france/france_parts.qgs")
+    _, status = local_cm.checkout(url)
+    assert status == CheckoutStatus.NEEDUPDATE

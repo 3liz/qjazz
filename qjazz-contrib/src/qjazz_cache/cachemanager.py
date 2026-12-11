@@ -230,7 +230,7 @@ class CacheManager:
             md = handler.project_metadata(url)
             e = self._cache.get(md.uri)
             if e:
-                if md.last_modified > e.md.last_modified:
+                if md.has_changed(e.md):
                     retval = (e, CheckoutStatus.NEEDUPDATE)
                 else:
                     retval = (e, CheckoutStatus.UNCHANGED)
@@ -248,7 +248,7 @@ class CacheManager:
         handler = self.get_protocol_handler(entry.md.scheme)
         try:
             md = handler.project_metadata(validate_url(entry.md.uri))
-            if md.last_modified > entry.md.last_modified:
+            if md.has_changed(entry.md):
                 retval = (entry, CheckoutStatus.NEEDUPDATE)
             else:
                 retval = (entry, CheckoutStatus.UNCHANGED)
@@ -365,7 +365,7 @@ class CacheManager:
                 handler = self.get_protocol_handler(e.md.scheme)
                 try:
                     md = handler.project_metadata(e.md)
-                    if md.last_modified > e.md.last_modified:
+                    if md.has_changed(e.md):
                         yield (md, CheckoutStatus.NEEDUPDATE, handler)
                     else:
                         yield (e, CheckoutStatus.UNCHANGED, handler)

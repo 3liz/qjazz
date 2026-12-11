@@ -29,6 +29,10 @@ def file_metadata(path: Path) -> ProjectMetadata:
         scheme="file",
         storage="file",
         last_modified=st.st_mtime,
+        # A replaced file (i.e by an atomic rename) gets a new inode;
+        # size and nanoseconds mtime catch writes in place, even with an
+        # older modification time.
+        etag=f"{st.st_ino:x}-{st.st_size:x}-{st.st_mtime_ns:x}",
     )
 
 

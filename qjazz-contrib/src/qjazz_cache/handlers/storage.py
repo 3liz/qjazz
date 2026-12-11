@@ -74,10 +74,14 @@ class QgisStorageProtocolHandler(ProtocolHandler):
         if isinstance(last_modified, QDateTime):
             last_modified = last_modified.toPyDateTime()
 
+        timestamp = datetime.timestamp(cast("datetime", last_modified))
+
         return ProjectMetadata(
             uri=uri,
             name=md.name or "",
             scheme=scheme,
             storage=self._storage.type(),
-            last_modified=datetime.timestamp(cast("datetime", last_modified)),
+            last_modified=timestamp,
+            # Only the modification time is available
+            etag=f"{int(timestamp * 1000):x}",
         )
