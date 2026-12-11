@@ -198,7 +198,7 @@ class S3ProtocolHandler(ProtocolHandler):
 
         Use it if you need to return a public path for callers
         """
-        return self.public_path(uri, location, rooturl)
+        return self._storage.public_path(uri, location, rooturl)
 
     def project_metadata(self, url: Url | ProjectMetadata) -> ProjectMetadata:
         """Return project metadata"""

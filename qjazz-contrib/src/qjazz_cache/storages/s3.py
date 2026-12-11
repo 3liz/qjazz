@@ -97,8 +97,10 @@ class S3StorageHandler:
         if isinstance(uri, str):
             uri = urlsplit(uri)
 
+        # Compare paths relative to the bucket
+        path = PurePosixPath(uri.path.lstrip("/"))
         prefix = rooturl.path.strip("/")
-        relpath = PurePosixPath(uri.path).relative_to(prefix or "/")
+        relpath = path.relative_to(prefix) if prefix else path
         return str(Path(location).joinpath(relpath))
 
     #
