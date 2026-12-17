@@ -25,6 +25,19 @@ copy_qgis_configuration() {
 }
 
 #
+# Check if a directory is writable
+#
+check_writable() {
+    # Check if HOME is writable
+    local path=$1
+    if [[ ! -w $path ]]; then
+        echo "ERROR: $path must be writable for user:group $CONF_USER"
+        echo "ERROR: You should consider the '--user' Docker option"
+        exit 1
+    fi
+}
+
+#
 # Set QGIS cache directories
 #
 create_qgis_cache_directories() {
@@ -33,6 +46,7 @@ create_qgis_cache_directories() {
         export QGIS_SERVER_CACHE_DIRECTORY=$QJAZZ_VOLUME/cache
     fi
     echo "QGIS_SERVER_CACHE_DIRECTORY set to: $QGIS_SERVER_CACHE_DIRECTORY"
+    check_writable $QGIS_SERVER_CACHE_DIRECTORY
 
     if [[ -z $QGIS_NETWORK_CACHE_DIRECTORY ]]; then
         # Set the network cache location (default to ~/.cache/QGIS/QGIS3)
@@ -40,6 +54,7 @@ create_qgis_cache_directories() {
         export QGIS_NETWORK_CACHE_DIRECTORY=$QJAZZ_VOLUME/.cache
     fi
     echo "QGIS_NETWORK_CACHE_DIRECTORY set to: $QGIS_NETWORK_CACHE_DIRECTORY"
+    check_writable $QGIS_NETWORK_CACHE_DIRECTORY
 }
 
 # Check for uid (running with --user)
@@ -62,11 +77,7 @@ if [[ ! -d $HOME ]]; then
     exit 1
 fi
 # Check if HOME is writable
-if [[ ! -w $HOME ]]; then
-    echo "ERROR: $HOME must be writable for user:group $CONF_USER"
-    echo "ERROR: You should consider the '--user' Docker option"
-    exit 1
-fi
+check_writable $HOME
 
 CONF_DISPLAY_XVFB=${CONF_DISPLAY_XVFB:-OFF}
 #
@@ -90,6 +101,8 @@ if [[ "$CONF_DISPLAY_XVFB" == "ON" ]]; then
  nohup /usr/bin/Xvfb $XVFB_ARGS >/tmp/xvfb.log 2>&1 &
  export DISPLAY=":99"
 fi
+
+echo "Running as user $(id -u ):$(id -g)"
 
 copy_qgis_configuration
 create_qgis_cache_directories
