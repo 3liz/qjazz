@@ -22,21 +22,24 @@ copy_qgis_configuration() {
 
     # Create plugin dir
     mkdir -p $QGIS_PLUGINPATH
-    # Get the sources file content
-    if [[ -n $QGIS_PLUGIN_MANAGER_SOURCES ]]; then
-        echo $QGIS_PLUGIN_MANAGER_SOURCES > $QGIS_PLUGINPATH/sources.list
-    fi
 }
 
 #
 # Set QGIS cache directories
 #
 create_qgis_cache_directories() {
-    mkdir -p $QJAZZ_VOLUME/cache
-    export QGIS_SERVER_CACHE_DIRECTORY=$QJAZZ_VOLUME/cache
+    if [[ -z $QGIS_SERVER_CACHE_DIRECTORY ]]; then
+        mkdir -p $QJAZZ_VOLUME/cache
+        export QGIS_SERVER_CACHE_DIRECTORY=$QJAZZ_VOLUME/cache
+    fi
+    echo "QGIS_SERVER_CACHE_DIRECTORY set to: $QGIS_SERVER_CACHE_DIRECTORY"
 
-    # Set the network cache location (default to ~/.cache/QGIS/QGIS3)
-    export QGIS_NETWORK_CACHE_DIRECTORY=$QJAZZ_VOLUME/.cache
+    if [[ -z $QGIS_NETWORK_CACHE_DIRECTORY ]]; then
+        # Set the network cache location (default to ~/.cache/QGIS/QGIS3)
+        mkdir -p $QJAZZ_VOLUME/.cache
+        export QGIS_NETWORK_CACHE_DIRECTORY=$QJAZZ_VOLUME/.cache
+    fi
+    echo "QGIS_NETWORK_CACHE_DIRECTORY set to: $QGIS_NETWORK_CACHE_DIRECTORY"
 }
 
 # Check for uid (running with --user)

@@ -90,6 +90,9 @@ RUN cd /usr/local/bin \
     ${NULL}
 
 COPY docker/scripts/ /usr/local/bin/
+# Create directories
+# NOTE: /home/qgis and /var/qjazz will be accessed
+# from the user set in the container run configuration.
 RUN chmod 0755 /usr/local/bin/qgis-docker-entrypoint.sh \
     && mkdir -p /home/qgis && chmod 777 /home/qgis \
     && mkdir -p /var/qjazz && chmod 777 /var/qjazz \
